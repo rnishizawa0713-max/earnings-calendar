@@ -2,13 +2,29 @@
 
 import { useEffect, useState } from "react";
 
-type Stock = {
+type EarningsStock = {
   Date: string;
   Code: string;
   CoName: string;
   SectorNm: string;
   FQ: string;
   Section: string;
+};
+
+type ListedStock = {
+  Code: string;
+  CoName: string;
+  S33Nm: string;
+  MktNm: string;
+};
+
+type DisplayStock = {
+  code: string;
+  name: string;
+  sector: string;
+  market: string;
+  earningsDate: string;
+  fq: string;
 };
 
 function getDaysLeft(dateStr: string): number {
@@ -25,37 +41,103 @@ function getDaysLeft(dateStr: string): number {
 }
 
 function getBadgeColor(daysLeft: number) {
-  if (daysLeft <= 0) return "bg-red-500";
+  if (daysLeft < 0) return "bg-gray-700";
+  if (daysLeft === 0) return "bg-red-500";
   if (daysLeft <= 7) return "bg-orange-500";
   return "bg-green-500";
 }
 
 function getBadgeLabel(daysLeft: number) {
-  if (daysLeft < 0) return "未定";
+  if (daysLeft < 0) return "";
   if (daysLeft === 0) return "本日";
   return `あと${daysLeft}日`;
 }
 
 export default function Home() {
-  const [stocks, setStocks] = useState<Stock[]>([]);
+  const [allStocks, setAllStocks] = useState<DisplayStock[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchText, setSearchText] = useState("");
+  const [sectorFilter, setSectorFilter] = useState("すべて");
+  const [favorites, setFavorites] = useState<Set<string>>(new Set());
+  const [showFavOnly, setShowFavOnly] = useState(false);
+  const [earningsCount, setEarningsCount] = useState(0);
 
   useEffect(() => {
-    fetch("/api/earnings")
-      .then((res) => res.json())
-      .then((json) => {
-        if (json.data) {
-          // 日付が空でないものを日付順にソート
-          const sorted = json.data
-            .filter((s: Stock) => s.Date !== "")
-            .sort((a: Stock, b: Stock) => a.Date.localeCompare(b.Date));
-          setStocks(sorted);
+    const saved = localStorage.getItem("favorites");
+    if (saved) {
+      setFavorites(new Set(JSON.parse(saved)));
+    }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("favorites", JSON.stringify([...favorites]));
+  }, [favorites]);
+
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/earnings").then((r) => r.json()),
+      fetch("/api/stocks").then((r) => r.json()),
+    ])
+      .then(([earningsJson, stocksJson]) => {
+        const earningsMap = new Map<string, EarningsStock>();
+        if (earningsJson.data) {
+          for (const e of earningsJson.data) {
+            if (e.Date) earningsMap.set(e.Code, e);
+          }
         }
+        setEarningsCount(earningsMap.size);
+
+        const listed: ListedStock[] = stocksJson.data || [];
+        const merged: DisplayStock[] = listed.map((s) => {
+          const earnings = earningsMap.get(s.Code);
+          return {
+            code: s.Code,
+            name: earnings?.CoName || s.CoName,
+            sector: earnings?.SectorNm || s.S33Nm,
+            market: earnings?.Section || s.MktNm,
+            earningsDate: earnings?.Date || "",
+            fq: earnings?.FQ || "",
+          };
+        });
+
+        merged.sort((a, b) => {
+          if (a.earningsDate && !b.earningsDate) return -1;
+          if (!a.earningsDate && b.earningsDate) return 1;
+          return a.earningsDate.localeCompare(b.earningsDate);
+        });
+
+        setAllStocks(merged);
         setLoading(false);
       })
       .catch(() => setLoading(false));
   }, []);
 
+  function toggleFavorite(code: string) {
+    const next = new Set(favorites);
+    if (next.has(code)) {
+      next.delete(code);
+    } else {
+      next.add(code);
+    }
+    setFavorites(next);
+  }
+
+  const sectors = [
+    "すべて",
+    ...Array.from(new Set(allStocks.map((s) => s.sector))).sort(),
+  ];
+
+  const filteredStocks = allStocks.filter((s) => {
+    const matchesSearch =
+      searchText === "" ||
+      s.name.includes(searchText) ||
+      s.code.includes(searchText) ||
+      s.code.slice(0, 4).includes(searchText);
+    const matchesSector =
+      sectorFilter === "すべて" || s.sector === sectorFilter;
+    const matchesFav = !showFavOnly || favorites.has(s.code);
+    return matchesSearch && matchesSector && matchesFav;
+  });
 
   if (loading) {
     return (
@@ -68,44 +150,101 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-gray-950 text-white p-6">
       <h1 className="text-2xl font-bold">📊 決算カレンダー</h1>
-      <p className="text-gray-400 text-sm mb-6">{stocks.length}銘柄の決算予定</p>
+      <p className="text-gray-400 text-sm mb-6">
+        全{allStocks.length}銘柄 / {earningsCount}社が決算予定
+      </p>
 
       <div className="flex gap-3 mb-6">
         <div className="flex-1 bg-red-500 rounded-2xl p-4">
-          <div className="text-3xl font-bold">{stocks.length}</div>
-          <div className="text-sm opacity-80">本日発表</div>
+          <div className="text-3xl font-bold">{earningsCount}</div>
+          <div className="text-sm opacity-80">決算予定</div>
         </div>
         <div className="flex-1 bg-blue-600 rounded-2xl p-4">
-          <div className="text-3xl font-bold">
-            {new Set(stocks.map((s) => s.SectorNm)).size}
-          </div>
-          <div className="text-sm opacity-80">業種数</div>
+          <div className="text-3xl font-bold">{allStocks.length}</div>
+          <div className="text-sm opacity-80">全銘柄</div>
+        </div>
+        <div className="flex-1 bg-yellow-600 rounded-2xl p-4">
+          <div className="text-3xl font-bold">{favorites.size}</div>
+          <div className="text-sm opacity-80">お気に入り</div>
         </div>
       </div>
 
-      <p className="text-gray-500 text-sm mb-3">決算日が近い順</p>
+      <input
+        type="text"
+        placeholder="🔍 銘柄名・コードで検索..."
+        value={searchText}
+        onChange={(e) => setSearchText(e.target.value)}
+        className="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 mb-3 outline-none focus:border-blue-500"
+      />
+
+      <div className="flex gap-3 mb-4">
+        <select
+          value={sectorFilter}
+          onChange={(e) => setSectorFilter(e.target.value)}
+          className="flex-1 bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 text-white outline-none focus:border-blue-500"
+        >
+          {sectors.map((sector) => (
+            <option key={sector} value={sector}>
+              {sector === "すべて" ? "すべての業種" : sector}
+            </option>
+          ))}
+        </select>
+        <button
+          onClick={() => setShowFavOnly(!showFavOnly)}
+          className={`px-4 py-3 rounded-xl font-bold border transition-colors ${
+            showFavOnly
+              ? "bg-yellow-600 border-yellow-500 text-white"
+              : "bg-gray-900 border-gray-700 text-gray-400"
+          }`}
+        >
+          ⭐ {showFavOnly ? "ON" : "OFF"}
+        </button>
+      </div>
+
+      <p className="text-gray-500 text-sm mb-3">
+        {filteredStocks.length}件表示中
+      </p>
 
       <div className="flex flex-col gap-3">
-        {stocks.slice(0, 50).map((stock, i) => {
-          const daysLeft = getDaysLeft(stock.Date);
+        {filteredStocks.slice(0, 50).map((stock, i) => {
+          const daysLeft = getDaysLeft(stock.earningsDate);
+          const isFav = favorites.has(stock.code);
           return (
             <div
-              key={`${stock.Code}-${i}`}
-              className="flex items-center justify-between bg-gray-900 rounded-xl p-4 border border-gray-800"
+              key={`${stock.code}-${i}`}
+              className={`flex items-center justify-between bg-gray-900 rounded-xl p-4 border ${
+                isFav ? "border-yellow-600" : "border-gray-800"
+              }`}
             >
-              <div>
-                <div className="font-bold">{stock.CoName}</div>
-                <div className="text-gray-500 text-xs">
-                  {stock.Code} | {stock.SectorNm} | {stock.Section}
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => toggleFavorite(stock.code)}
+                  className="text-2xl"
+                >
+                  {isFav ? "⭐" : "☆"}
+                </button>
+                <div>
+                  <div className="font-bold">{stock.name}</div>
+                  <div className="text-gray-500 text-xs">
+                    {stock.code.slice(0, 4)} | {stock.sector} | {stock.market}
+                  </div>
                 </div>
               </div>
               <div className="text-right">
-                <span
-                  className={`text-xs font-bold px-3 py-1 rounded-full text-white ${getBadgeColor(daysLeft)}`}
-                >
-                  {getBadgeLabel(daysLeft)}
-                </span>
-                <div className="text-gray-500 text-xs mt-1">{stock.Date}</div>
+                {stock.earningsDate ? (
+                  <>
+                    <span
+                      className={`text-xs font-bold px-3 py-1 rounded-full text-white ${getBadgeColor(daysLeft)}`}
+                    >
+                      {getBadgeLabel(daysLeft)}
+                    </span>
+                    <div className="text-gray-500 text-xs mt-1">
+                      {stock.earningsDate}
+                    </div>
+                  </>
+                ) : (
+                  <span className="text-gray-600 text-xs">予定なし</span>
+                )}
               </div>
             </div>
           );

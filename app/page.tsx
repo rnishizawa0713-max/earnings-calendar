@@ -186,7 +186,7 @@ export default function Home() {
     );
   }
   return (
-    <div className="min-h-screen bg-gray-950 text-white p-6">
+    <div className="min-h-screen bg-gray-950 text-white p-4 sm:p-6">
       <h1 className="text-2xl font-bold">📊 決算カレンダー</h1>
       <p className="text-gray-400 text-sm mb-6">
         全{allStocks.length}銘柄 / {earningsCount}社が決算予定
@@ -194,16 +194,16 @@ export default function Home() {
 
       <div className="flex gap-3 mb-6">
         <div className="flex-1 bg-red-500 rounded-2xl p-4">
-          <div className="text-3xl font-bold">{earningsCount}</div>
+          <div className="text-2xl sm:text-3xl font-bold">{earningsCount}</div>
           <div className="text-sm opacity-80">決算予定</div>
         </div>
         <div className="flex-1 bg-blue-600 rounded-2xl p-4">
-          <div className="text-3xl font-bold">{allStocks.length}</div>
+          <div className="text-2xl sm:text-3xl font-bold">{allStocks.length}</div>
           <div className="text-sm opacity-80">全銘柄</div>
         </div>
         <div className="flex-1 bg-purple-600 rounded-2xl p-4">
-          <div className="text-3xl font-bold">{portfolios.length}</div>
-          <div className="text-sm opacity-80">ポートフォリオ</div>
+          <div className="text-2xl sm:text-3xl font-bold">{portfolios.length}</div>
+          <div className="text-xs sm:text-sm opacity-80">ポートフォリオ</div>
         </div>
       </div>
 
